@@ -1,0 +1,16 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/waypointmu/waypointmu/lang/js
+cpu: Apple M4
+BenchmarkLoadLCARS-10      	      20	  18650425 ns/op	 8312832 B/op	   49465 allocs/op
+BenchmarkLoadLCARS-10      	      22	  18483644 ns/op	 8517159 B/op	   49484 allocs/op
+BenchmarkLoadLCARS-10      	      24	  14516628 ns/op	 8481127 B/op	   49484 allocs/op
+BenchmarkLoadLCARS-10      	      24	  14551562 ns/op	 8524194 B/op	   49492 allocs/op
+BenchmarkLoadLCARS-10      	      25	  14555997 ns/op	 8822391 B/op	   49461 allocs/op
+BenchmarkTriggerLine-10    	   27193	     12461 ns/op	    6704 B/op	     122 allocs/op
+BenchmarkTriggerLine-10    	   28796	     12667 ns/op	    6704 B/op	     122 allocs/op
+BenchmarkTriggerLine-10    	   27817	     12672 ns/op	    6709 B/op	     122 allocs/op
+BenchmarkTriggerLine-10    	   28480	     12663 ns/op	    6707 B/op	     122 allocs/op
+BenchmarkTriggerLine-10    	   27619	     12649 ns/op	    6709 B/op	     122 allocs/op
+PASS
+ok  	github.com/waypointmu/waypointmu/lang/js	6.426s

@@ -1,0 +1,23 @@
+goos: js
+goarch: wasm
+pkg: github.com/go-quickjs/go-quickjs/waypoint/bench
+BenchmarkNewRuntime    	     214	   1603769 ns/op	  328882 B/op	    2119 allocs/op
+BenchmarkNewRuntime    	     295	   1182082 ns/op	  308607 B/op	    2118 allocs/op
+BenchmarkNewRuntime    	     304	   1189638 ns/op	  308607 B/op	    2118 allocs/op
+BenchmarkLoadPackage   	       3	 111432960 ns/op	 4928416 B/op	   36722 allocs/op
+BenchmarkLoadPackage   	       6	  50126037 ns/op	 4752770 B/op	   36665 allocs/op
+BenchmarkLoadPackage   	       8	  41942720 ns/op	 4757031 B/op	   36755 allocs/op
+BenchmarkHandlerCall   	  167146	      2017 ns/op	     112 B/op	       3 allocs/op
+BenchmarkHandlerCall   	  214008	      1867 ns/op	     112 B/op	       3 allocs/op
+BenchmarkHandlerCall   	  216692	      1856 ns/op	     112 B/op	       3 allocs/op
+BenchmarkTriggerFire   	   71554	      4983 ns/op	     544 B/op	       8 allocs/op
+BenchmarkTriggerFire   	   77264	      4782 ns/op	     544 B/op	       8 allocs/op
+BenchmarkTriggerFire   	   82821	      4622 ns/op	     544 B/op	       8 allocs/op
+BenchmarkHostCalls100k/run         	       5	  70482483 ns/op	 5600798 B/op	  300015 allocs/op
+BenchmarkHostCalls100k/run         	       5	  68714240 ns/op	 5600070 B/op	  300000 allocs/op
+BenchmarkHostCalls100k/run         	       5	  68715264 ns/op	 5600070 B/op	  300000 allocs/op
+BenchmarkHostCalls100k/runJSON     	       3	 135074475 ns/op	14402986 B/op	  400027 allocs/op
+BenchmarkHostCalls100k/runJSON     	       3	 133127509 ns/op	14400186 B/op	  400004 allocs/op
+BenchmarkHostCalls100k/runJSON     	       3	 132528469 ns/op	14400186 B/op	  400004 allocs/op
+PASS
+ok  	github.com/go-quickjs/go-quickjs/waypoint/bench	6.958s

@@ -1,0 +1,64 @@
+# WaypointMU fork of go-quickjs
+
+Private tuning fork of github.com/go-quickjs/go-quickjs (MIT; LICENSE and NOTICE are unchanged).
+Upstream base commit: `b22b75c9`. Work lives on branch `waypoint`. Purpose: make the engine fast for
+WaypointMU's use, in this order: package load (runtime creation, prelude, ES module parse/compile,
+module loader), trigger/handler calls from Go, JS-to-Go host calls, runtime startup, and the js/wasm build.
+Speed is the priority; size is secondary and never traded for speed. JIT stays off (no `quickjs_jit` tag).
+
+Benchmarks: `waypoint/bench/` (README there; `run.sh native|wasm|core`). Numbers below are medians of
+5 runs (wasm: 3) on an Apple M4 whose load was shared (load average 5-11), so single numbers move
+10-30%; only large effects are trusted. Raw files are in `waypoint/bench/results/`.
+
+## Change log
+
+| commit | change | measured effect (native, median) |
+|---|---|---|
+| base harness | benchmark set + baselines | - |
+| `marshal.go` | host functions of shape `func(...any) (any, error)` skip reflection (`wrapAnyFunc`) | 100k host calls 64.7 ms -> 8.4 ms (-87%; 1.0M -> 0.3M allocs, 24 MB -> 5.6 MB); with a string result of JSON text 50 -> 17 ms; trigger fire (Go -> JS -> Go) 1125 -> 616 ns, 16 -> 8 allocs; WaypointMU `BenchmarkTriggerLine` 13.4 -> 12.7 us (-6%, 136 -> 122 allocs). wasm: 100k host calls 306 ms -> 69 ms (-78%), trigger 8.8 -> 4.8 us |
+
+Guard after the change: `go vet ./...` clean, `gofmt -l` clean, `go test ./... -short` passes (one repo
+convention test asked for `t.Parallel`, fixed), new differential test `hostanyfunc_test.go`.
+test262: no local checkout exists (searched under the home and temp areas), nothing downloaded, so
+`conformance` skips; the change touches only the Go-to-JS call boundary, covered by the repo's own tests.
+
+## Ranked hotspots (CPU and allocation profiles, pure-fork benches)
+
+Package load (`BenchmarkLoadPackage`, 5 ms, 5.1 MB, 36.8k allocs; runtime creation alone is 0.15-0.2 ms, 311 KB, 2118 allocs):
+1. GC and heap growth: `runtime.madvise` via `mheap.allocSpan`/`sysUsed` ~23% of CPU and GC mark workers ~16%. Each load allocates ~5 MB and the heap is re-grown and returned each time. Worth fixing with GOGC (below) or a runtime pool.
+2. Parse + compile of the module, ~20% (`internal/parser.parseStatement`/`parseClass`, `internal/compiler.CompileModule`, `Runtime.compileAndRegisterModule`).
+3. Allocation by bytes during load: `regcomp.NewRecord` 8%, `compiler.newCompiler` 6%, `vm.(*Runtime).prepareIn` 5.4%, `vm.NewString` 4.9%, parser AST slabs (`parser.slab.alloc`) ~8% across node kinds, `vm.newScriptFuncObject` 2.8%, `vm.newPropCaches` 2.6%.
+Runtime creation (`vm.New`), by bytes: `newSlabFuncObject` 35% (every builtin function object), `newUniqueShape` 23% (and 33% of all objects), `Object.reserveProps` 7%, `slotTable.init` 6%, `Object.shapeAdded` 13% of objects, `initDateBuiltins` 7.6%, `newRealm` 2.6%.
+Host calls (before the fix): `reflect.Value.call` 48% of CPU, `reflect.New`/`unsafe_New` 42% of allocations, `naturalAt` 16%, `reflect.MakeSlice` 21%: all in `marshal.go:wrapGoFunc`. Now ~3 allocs per call.
+Handler/trigger calls: 270 ns and 3 allocs per Go -> JS call (`Value.Call` -> `vm.Runtime.Call`); the core's 12.7 us per trigger line is mostly the host layer (122 allocs), not the engine.
+
+## GC guidance (measured, `BenchmarkLoadPackage`/`NewRuntime`, GOMEMLIMIT=1GiB)
+
+| GOGC | LoadPackage | NewRuntime |
+|---|---|---|
+| 100 (default) | 4.96 ms | 151 us |
+| 200 | 4.69 ms (-5%) | 138 us (-9%) |
+| 400 | 4.61 ms (-7%) | 133 us (-12%) |
+| off | 4.52 ms (-9%) | 157 us |
+
+Recommendation: GOGC=200-400 with a GOMEMLIMIT matching the host's budget (a load allocates ~5 MB, so the
+default heap target of 2x live is hit constantly in a small process).
+
+## Tried, not adopted
+
+- PGO (`default.pgo` merged from load, trigger, host, handler and suite profiles, built with `-pgo=<file>`): A/B of two test binaries, 4 interleaved runs each, on a machine at load average 11: LoadPackage +3%, TriggerFire -21%, handlers -17%, json2000 -8%, others within noise (+-4%), noise up to +-100%. Not proven beyond noise, so no profile is committed; re-test on a quiet machine. A consumer enables it with `default.pgo` in its main package directory.
+
+## Final table (native, medians; before -> after)
+
+See `waypoint/bench/results/00-baseline-*.txt` and `10-after-hostcall-*.txt`. Summary: host calls -87%, trigger
+fire -45%, everything else within noise (suite: fib27 17.0 -> 17.1 ms, loop5m 44 -> 44, strings 21 -> 21,
+regex 3.6 -> 3.7, json 52 -> 45 (noisy), closures 16.9 -> 17.0, triggers 20.4 -> 20.6; LoadLCARS 14.4 -> 14.6 ms).
+wasm (3 runs): NewRuntime 1.17 ms, handler call 1.9 us, host calls 306 -> 69 ms, trigger 8.8 -> 4.8 us; wasm is
+5-9x slower than native across the board, and package load is 36-50 ms (very noisy).
+
+## Next stage (bigger changes)
+
+1. Runtime creation: build builtin shapes and function objects once per process and share them across runtimes (copy-on-write), or create function objects/properties lazily on first access (Date, TypedArray, Intl, Temporal tables). Creation is 2118 allocs and a third of load-time garbage.
+2. Module load: pool parser slabs, compiler state and regexp records (`sync.Pool`); intern atoms; a bytecode cache keyed by source hash removes parse+compile (~25% of load) entirely.
+3. wasm: host calls and package load are the worst gaps; profile the wasm build (portable dispatch table, bounds checks, GC) with `GOOS=js GOARCH=wasm` under node.
+4. Host call boundary beyond `func(...any)`: typed fast paths (`func(string) string`, `func(string) (string, error)`), which still go through reflection.
