@@ -404,8 +404,8 @@ func collectLexicalNames(s ast.Stmt, out *[]lexicalName) {
 // error at compile time rather than an undefined at run time, which is the
 // whole point of static module structure.
 func (c *compiler) checkModuleDeclarations(body []ast.Stmt) {
-	declared := make(map[string]bool)
-	lexical := make(map[string]bool)
+	declared := make(map[string]bool, len(body))
+	lexical := make(map[string]bool, len(body))
 
 	declare := func(name string, lex bool, pos int) {
 		if name == "" {

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/go-quickjs/go-quickjs/internal/bytecode"
+	"github.com/go-quickjs/go-quickjs/internal/wtf8"
 )
 
 // Resolving what a module exports.
@@ -227,7 +228,14 @@ func (r *Runtime) namespaceNames(m *Module) ([]string, error) {
 	// In code unit order, which is what makes Object.keys of a namespace the
 	// same across engines.
 	sort.Slice(out, func(i, j int) bool {
-		return NewString(out[i]).Compare(NewString(out[j])) < 0
+		a, b := out[i], out[j]
+		// Byte order is code unit order for ASCII text, which nearly every
+		// export name is; anything else compares as strings, which is the
+		// order of UTF-16 code units.
+		if wtf8.ASCIIPrefix(a) == len(a) && wtf8.ASCIIPrefix(b) == len(b) {
+			return a < b
+		}
+		return NewString(a).Compare(NewString(b)) < 0
 	})
 	return out, nil
 }
