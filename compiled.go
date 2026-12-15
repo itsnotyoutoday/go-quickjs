@@ -102,7 +102,7 @@ func (r *Runtime) EvalCompiledModule(cm *CompiledModule, source string) (Value, 
 // later EvalModule of the name and source in any runtime skips parsing and
 // compiling.
 func (cm *CompiledModule) Prepare(source string) error {
-	mc, err := decodeModule(cm.name, source, cm.quirks, true, cm.data)
+	mc, err := decodeModule(cm.name, source, cm.quirks, false, cm.data)
 	if err != nil {
 		return err
 	}

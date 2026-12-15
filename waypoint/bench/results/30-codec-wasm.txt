@@ -1,0 +1,12 @@
+BenchmarkCodecColdCompile 	      15	  22132395 ns/op	 2929931 B/op	   19757 allocs/op
+BenchmarkCodecColdCompile 	     100	  15448835 ns/op	 2460700 B/op	   16783 allocs/op
+BenchmarkCodecColdCompile 	    6822	  15314425 ns/op	 2852399 B/op	   19456 allocs/op
+BenchmarkCodecDecode      	     115	   2811957 ns/op	 1773896 B/op	    9983 allocs/op
+BenchmarkCodecDecode      	     140	   2599450 ns/op	 1773896 B/op	    9983 allocs/op
+BenchmarkCodecDecode      	     132	   2786632 ns/op	 1773896 B/op	    9983 allocs/op
+BenchmarkCodecDecodeLazy  	     279	   1437214 ns/op	  826912 B/op	    3512 allocs/op
+BenchmarkCodecDecodeLazy  	     290	   1253602 ns/op	  826912 B/op	    3512 allocs/op
+BenchmarkCodecDecodeLazy  	     280	   1251603 ns/op	  826912 B/op	    3512 allocs/op
+BenchmarkCodecMemoryHit   	   15945	     22822 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCodecMemoryHit   	    5390	     88025 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCodecMemoryHit   	    6711	     62090 ns/op	       0 B/op	       0 allocs/op

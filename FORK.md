@@ -85,3 +85,40 @@ A cold load (first time a source is seen) is unchanged: the cache removes parse+
 The cache is bounded (256 entries, 64 MiB of source); `BenchmarkLoadModuleOnly` uses a new module name per iteration, so it measures cold compiles.
 Core adapter: `Compile` calls `CheckModuleSyntax(src)` and `RunModule` compiles again under another name, so the first load of a package compiles twice. Suggested: call `rt.PrecompileModule(name, src)` in `Compile` (same name that `RunModule` uses) so the second compile is a cache hit.
 Tests: `modcache_test.go` (two runtimes concurrently under `-race`, name and error behaviour); `quickjs.ResetModuleCache` (test-only) keeps the tree-count tests honest.
+
+## Stage 3a: compiled-code serializer (branch `waypoint-il`)
+
+A compiled module saved as bytes (`CompileModuleBytes`) and loaded without parsing or compiling
+(`ParseCompiledModule`, `Runtime.EvalCompiledModule`, `CompiledModule.Prepare`), plus a process-wide
+`CodeStore{Get,Put}` hook (`SetCodeStore`) consulted after the in-memory cache and before compiling. Format:
+`docs/compiled-format.md`. Code: `internal/bytecode/codec*.go`, `compiled.go`; hook in `modcache.go`.
+
+Package module of waypoint/bench (86.5 KB source, ~450 functions), medians of 5 (native) / 3 (wasm):
+
+| path | native | wasm |
+|---|---|---|
+| cold parse + compile (lazy: only top-level register code) | 1.81 ms, 2.8 MB, 19.4k allocs | 15.4 ms |
+| decode, everything eager (`Verify`) | 0.59 ms (3.1x faster), 1.77 MB, 10.0k allocs | 2.7 ms (5.7x) |
+| decode, lazy per-function register code (the load path) | 0.25 ms (7.3x), 0.83 MB, 3.5k allocs | 1.25 ms (12x) |
+| in-memory cache hit | 2.4 us | 23 us |
+
+File size: 234 KB raw (2.7x the source), 31 KB deflated. Writing the file compiles every function (the
+register code is lazy otherwise), which costs about as much as the cold compile again: done once per package
+version, when the store has no entry.
+
+Safety: header (magic, version, engine fingerprint of the layouts and op tables, source hash, options hash,
+length, CRC-32C); bounds-checked decoder, counts capped by the input size, no `unsafe`; all bytes of a small file
+flipped three ways and truncated at every 7th length: always an error, never a panic or hang; the same flips
+with the checksum repaired reach the decoder without panics; `FuzzDecodeCompiledModule` ran 150 s (about 4M
+execs, 64 interesting inputs, no failure). Equivalence: 12 feature modules (classes with private members,
+generators, async, tagged templates, regexps with named groups, unicode sets, BigInt, direct eval, top-level
+await, import/export/star, destructuring, labels) give identical results compiled and decoded, and
+decode(encode(x)) re-encodes to identical bytes for those and for 5780 test262 and testdata files
+(language/module-code, language/expressions/class, built-ins/RegExp, language/eval-code, as modules; 1198 do not
+parse as modules).
+
+Not done: scripts and eval code (only modules), typed/asm.js code and debugger code (fall back to compiling), a
+lazily decoded line table, test262 run-and-compare through the conformance runner (only the round-trip corpus
+and the feature modules were compared by running), the core's `BenchmarkLoadLCARS` with a store (needs the
+adapter change below). The first decode of a damaged blob whose checksum was repaired fails when the function
+first runs, not at load.
