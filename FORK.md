@@ -62,3 +62,14 @@ wasm (3 runs): NewRuntime 1.17 ms, handler call 1.9 us, host calls 306 -> 69 ms,
 2. Module load: pool parser slabs, compiler state and regexp records (`sync.Pool`); intern atoms; a bytecode cache keyed by source hash removes parse+compile (~25% of load) entirely.
 3. wasm: host calls and package load are the worst gaps; profile the wasm build (portable dispatch table, bounds checks, GC) with `GOOS=js GOARCH=wasm` under node.
 4. Host call boundary beyond `func(...any)`: typed fast paths (`func(string) string`, `func(string) (string, error)`), which still go through reflection.
+
+## Stage 2 (branch `waypoint-runtime`): runtime creation and call boundary
+
+| change | measured (native unless noted) |
+|---|---|
+| realm build cuts unique shapes from a slab, key arrays sized up front (`vm_shape.go`) | NewRuntime allocs 2118 -> 1288 (-39%); min time -23%, median -9% (noisy); wasm NewRuntime median 1.44 -> 1.10 ms (-24%); LoadLCARS allocs 49450 -> 48620 |
+| typed host fast paths (`marshal.go wrapTypedFunc`) | 1000 calls of func(string) string: 465 -> 126 us (-73%), allocs per call 4 -> 1 |
+
+Tried, not adopted: a stack array for `Value.Call` args (the slice escapes through `Runtime.Call`, so no gain).
+Not done: sharing shapes/functions between runtimes (atoms and shape trees are per-runtime; needs a global atom table first), lazy Intl/Temporal/Date.
+Timings on a machine at load average 8-11 are noisy: trust allocation counts and minimums.
