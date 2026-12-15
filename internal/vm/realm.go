@@ -80,7 +80,7 @@ func (r *Runtime) initRealm() {
 	// What is left of the slab would be kept alive by the objects cut from it,
 	// and a realm is built once.
 	r.funcSlab, r.building = nil, false
-	r.shapes.building = false
+	r.shapes.building, r.shapes.slab = false, nil
 	// RegExp.prototype and RegExp as the RegExp methods' fast paths want
 	// them, until a script changes them.
 	armRealm(r)

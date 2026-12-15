@@ -405,6 +405,10 @@ type shapeTree struct {
 	// sweeps is how many sweeps the tree has had, and sweepAt the count
 	// the next is due at (shapeRoom).
 	sweeps, sweepAt int
+	// slab is what the unique shapes a realm's build makes are cut from
+	// (newUniqueShape): they live as long as the realm, so they are made
+	// together rather than one by one.
+	slab []shape
 }
 
 const (
@@ -916,9 +920,22 @@ func remember(s *shape) *shape {
 	return s
 }
 
+// shapeSlabSize is how many shapes are allocated at a time while a realm is
+// built.
+const shapeSlabSize = 32
+
 // newUniqueShape makes a shape of its own for an object of the given keys,
 // keeping its index.
 func newUniqueShape(t *shapeTree, proto *Object, keys []propKey, index *propIndex) *shape {
+	if t != nil && t.building {
+		if len(t.slab) == 0 {
+			t.slab = make([]shape, shapeSlabSize)
+		}
+		s := &t.slab[0]
+		t.slab = t.slab[1:]
+		*s = shape{tree: t, proto: proto, unique: true, n: int32(len(keys)), keys: keys, index: index}
+		return s
+	}
 	return &shape{tree: t, proto: proto, unique: true, n: int32(len(keys)), keys: keys, index: index}
 }
 
@@ -1097,6 +1114,14 @@ func (o *Object) shapeAdded(k propKey) {
 			ns.side, s.side = s.side, nil
 			s = ns
 			o.shape = s
+		}
+		if s.tree != nil && s.tree.building && cap(s.keys) <= int(s.n) {
+			// A realm's built-in grows by many properties, one after
+			// another: room for a few at once, rather than a doubling
+			// from one.
+			keys := make([]propKey, s.n, max(8, 2*int(s.n)))
+			copy(keys, s.keys[:s.n])
+			s.keys = keys
 		}
 		s.keys = append(s.keys[:s.n], k)
 		s.n = int32(n)
