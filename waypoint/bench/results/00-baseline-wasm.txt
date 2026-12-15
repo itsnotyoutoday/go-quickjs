@@ -1,0 +1,56 @@
+goos: js
+goarch: wasm
+pkg: github.com/go-quickjs/go-quickjs/waypoint/bench
+BenchmarkNewRuntime     	     225	   1509107 ns/op	  327891 B/op	    2119 allocs/op
+BenchmarkNewRuntime     	     306	   1171212 ns/op	  308607 B/op	    2118 allocs/op
+BenchmarkNewRuntime     	     308	   1158567 ns/op	  308607 B/op	    2118 allocs/op
+BenchmarkLoadPackage    	       5	  69124762 ns/op	 4861576 B/op	   36770 allocs/op
+BenchmarkLoadPackage    	       9	  36325632 ns/op	 4758816 B/op	   36791 allocs/op
+BenchmarkLoadPackage    	       9	  36191772 ns/op	 4759040 B/op	   36795 allocs/op
+BenchmarkLoadModuleOnly 	       9	  42273280 ns/op	 5314614 B/op	   37591 allocs/op
+BenchmarkLoadModuleOnly 	       8	  42579424 ns/op	 5483646 B/op	   38258 allocs/op
+BenchmarkLoadModuleOnly 	       8	  42691136 ns/op	 5490150 B/op	   38394 allocs/op
+BenchmarkHandlerCall    	  168243	      1992 ns/op	     112 B/op	       3 allocs/op
+BenchmarkHandlerCall    	  213374	      1859 ns/op	     112 B/op	       3 allocs/op
+BenchmarkHandlerCall    	  212581	      1864 ns/op	     112 B/op	       3 allocs/op
+BenchmarkTriggerFire    	   36591	      9747 ns/op	     808 B/op	      15 allocs/op
+BenchmarkTriggerFire    	   43596	      8805 ns/op	     808 B/op	      15 allocs/op
+BenchmarkTriggerFire    	   41070	      8684 ns/op	     808 B/op	      15 allocs/op
+BenchmarkHostCalls100k/run         	       1	 306530560 ns/op	27203992 B/op	  900079 allocs/op
+BenchmarkHostCalls100k/run         	       1	 305964032 ns/op	27200408 B/op	  900009 allocs/op
+BenchmarkHostCalls100k/run         	       1	 303224832 ns/op	27200408 B/op	  900009 allocs/op
+BenchmarkHostCalls100k/runJSON     	       2	 304207104 ns/op	29604556 B/op	  800043 allocs/op
+BenchmarkHostCalls100k/runJSON     	       2	 302855168 ns/op	29600384 B/op	  800010 allocs/op
+BenchmarkHostCalls100k/runJSON     	       2	 298061696 ns/op	29600384 B/op	  800010 allocs/op
+BenchmarkSuite/loop5m              	       1	 484441856 ns/op	    2200 B/op	      45 allocs/op
+BenchmarkSuite/loop5m              	       1	 480816896 ns/op	    1944 B/op	      42 allocs/op
+BenchmarkSuite/loop5m              	       1	 488600832 ns/op	    1944 B/op	      42 allocs/op
+BenchmarkSuite/regex               	      14	  22739511 ns/op	 1580202 B/op	     165 allocs/op
+BenchmarkSuite/regex               	      16	  22397456 ns/op	 1579967 B/op	     164 allocs/op
+BenchmarkSuite/regex               	      16	  22103088 ns/op	 1579967 B/op	     164 allocs/op
+BenchmarkSuite/arrays              	       1	 723854592 ns/op	130053000 B/op	     532 allocs/op
+BenchmarkSuite/arrays              	       1	 765881088 ns/op	130052864 B/op	     530 allocs/op
+BenchmarkSuite/arrays              	       1	 764409088 ns/op	130052864 B/op	     530 allocs/op
+BenchmarkSuite/json2000            	      30	  11743761 ns/op	 2324362 B/op	   17261 allocs/op
+BenchmarkSuite/json2000            	      42	  12763002 ns/op	 2321325 B/op	   17259 allocs/op
+BenchmarkSuite/json2000            	      42	  12634728 ns/op	 2321325 B/op	   17259 allocs/op
+BenchmarkSuite/strings             	       2	 178279296 ns/op	39383308 B/op	  200127 allocs/op
+BenchmarkSuite/strings             	       2	 177538560 ns/op	39383308 B/op	  200127 allocs/op
+BenchmarkSuite/strings             	       2	 178315776 ns/op	39383308 B/op	  200127 allocs/op
+BenchmarkSuite/json                	       2	 274685312 ns/op	35934324 B/op	  132118 allocs/op
+BenchmarkSuite/json                	       2	 274865664 ns/op	35934348 B/op	  132119 allocs/op
+BenchmarkSuite/json                	       2	 276110848 ns/op	35934328 B/op	  132119 allocs/op
+BenchmarkSuite/closures            	       2	 289994880 ns/op	    3420 B/op	      42 allocs/op
+BenchmarkSuite/closures            	       2	 289035008 ns/op	    3068 B/op	      39 allocs/op
+BenchmarkSuite/closures            	       2	 289848192 ns/op	    3068 B/op	      39 allocs/op
+BenchmarkSuite/triggers            	       1	 371611136 ns/op	 3757888 B/op	   43061 allocs/op
+BenchmarkSuite/triggers            	       1	 365897984 ns/op	 3758592 B/op	   43067 allocs/op
+BenchmarkSuite/triggers            	       1	 367284224 ns/op	 3758592 B/op	   43067 allocs/op
+BenchmarkSuite/handlers            	       8	  39360192 ns/op	 3841481 B/op	   60017 allocs/op
+BenchmarkSuite/handlers            	       8	  40107776 ns/op	 3841481 B/op	   60017 allocs/op
+BenchmarkSuite/handlers            	       8	  40096512 ns/op	 3841481 B/op	   60017 allocs/op
+BenchmarkSuite/fib27               	       2	 150350336 ns/op	    3568 B/op	      30 allocs/op
+BenchmarkSuite/fib27               	       2	 150294784 ns/op	    3408 B/op	      28 allocs/op
+BenchmarkSuite/fib27               	       2	 151165440 ns/op	    3408 B/op	      28 allocs/op
+PASS
+ok  	github.com/go-quickjs/go-quickjs/waypoint/bench	22.346s
