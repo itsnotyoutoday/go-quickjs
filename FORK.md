@@ -147,3 +147,25 @@ lazily decoded line table, test262 run-and-compare through the conformance runne
 and the feature modules were compared by running), the core's `BenchmarkLoadLCARS` with a store (needs the
 adapter change below). The first decode of a damaged blob whose checksum was repaired fails when the function
 first runs, not at load.
+
+## Stage 4 (branch `waypoint-rt`): runtime creation and persisted scripts
+
+Native, Apple M4, machine quiet (load 2), medians of 3-5.
+
+| change | measured |
+|---|---|
+| a realm build cuts property tables (`reserveProps`) and grown key tables (`shapeAdded`) from per-tree slabs (`vm_object.go cutVals`, `vm_shape.go cutKeys`; cleared when the build ends) | `NewRuntime` 108 -> 85 us (-21%), 1288 -> 996 allocs (-23%); wasm `NewRuntime` about 0.69 ms (1.10 ms in stage 2) |
+| compiled scripts: `CompileScriptBytes`, `ParseCompiledScript`, `CompiledScript.Prepare/Verify`, `ScriptCodeStoreKey`; `Eval`/`EvalFile` of a script of 512 bytes or more consult the `CodeStore` after the memory cache and write it after compiling | 64 KB prelude realm start in a fresh process (`BenchmarkScriptRealmStart`): compile 2.65 ms, 4.3 MB, 28.2k allocs -> filled store 0.46 ms (-83%), 1.7 MB, 6.3k allocs |
+
+Container: same header as a module's; the options hash has kind `script`, so a module file is no script's (tests both ways).
+Tests: `compiledscript_test.go` (equivalence on 5 feature scripts, header rejects, every byte flipped three ways and truncation,
+store hit/miss/damaged entry, short script never stored), `FuzzDecodeCompiledScript` ran 65 s (2.07M execs, no failure).
+
+Not done, and why:
+- Growing the interpreter stack on demand: the 4 MB initial stack (256K slots) costs a host that never closes its runtimes 400 us and 4.5 MB per
+  runtime (`BenchmarkNewRuntimeNoClose`; with `Close`, `ReleaseClosed` pools it and the cost is 85 us). The interpreter, the register
+  frames and the native paths hold 70+ interior pointers and slices into `Runtime.stack` across nested calls, so moving it on growth is
+  unsafe without a redesign of the frame addressing; left alone.
+- Lazy Date, DataView, TypedArray tables: not attempted (they are intrinsics many internal paths read directly: `proto.date`, serialize,
+  `registerIntrinsics`); each saves 120-145 allocs but needs an `ensure` at every internal reader.
+- A process-wide atom table already exists as a published base (`atoms.publish`); a shared immutable builtin-shape snapshot was not attempted.

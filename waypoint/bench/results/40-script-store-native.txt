@@ -1,0 +1,6 @@
+BenchmarkScriptRealmStart/compile-10         	     200	   2737500 ns/op	 4296735 B/op	   28154 allocs/op
+BenchmarkScriptRealmStart/compile-10         	     200	   2952280 ns/op	 4285410 B/op	   28147 allocs/op
+BenchmarkScriptRealmStart/compile-10         	     200	   3508189 ns/op	 4286773 B/op	   28148 allocs/op
+BenchmarkScriptRealmStart/store-10           	     200	    533706 ns/op	 1705276 B/op	    6265 allocs/op
+BenchmarkScriptRealmStart/store-10           	     200	    484123 ns/op	 1705293 B/op	    6265 allocs/op
+BenchmarkScriptRealmStart/store-10           	     200	    502924 ns/op	 1705280 B/op	    6265 allocs/op

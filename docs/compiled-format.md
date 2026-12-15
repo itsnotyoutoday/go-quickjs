@@ -55,6 +55,6 @@ internal error.
 
 ## Not supported (falls back to compiling)
 
-Code compiled for a debugger; typed (asm.js) register code; a script whose text is not the source. Plain scripts
-and eval code are not covered yet (modules only). `EncodeUnit` returns an error wrapping `ErrUnsupported`, and
+Code compiled for a debugger; typed (asm.js) register code; a script whose text is not the source. Scripts run by `Eval`/`EvalFile` (long ones) use the same container with options kind `script`, one root and no meta block
+(`CompileScriptBytes`); eval code is not covered. `EncodeUnit` returns an error wrapping `ErrUnsupported`, and
 the public API wraps it as `ErrCompiledModule`.

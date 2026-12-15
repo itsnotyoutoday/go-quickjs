@@ -1,0 +1,9 @@
+BenchmarkNewRuntime-10           	    3758	     92417 ns/op	  346549 B/op	     996 allocs/op
+BenchmarkNewRuntime-10           	    4063	     88631 ns/op	  346336 B/op	     996 allocs/op
+BenchmarkNewRuntime-10           	    3811	     84923 ns/op	  347576 B/op	     996 allocs/op
+BenchmarkLoadPackage-10          	     735	    485376 ns/op	 1381752 B/op	    8102 allocs/op
+BenchmarkLoadPackage-10          	     714	    487011 ns/op	 1377106 B/op	    8074 allocs/op
+BenchmarkLoadPackage-10          	     775	    478959 ns/op	 1382066 B/op	    8074 allocs/op
+BenchmarkNewRuntimeNoClose-10    	    1362	    233640 ns/op	 4547340 B/op	     997 allocs/op
+BenchmarkNewRuntimeNoClose-10    	    1536	    264719 ns/op	 4547336 B/op	     997 allocs/op
+BenchmarkNewRuntimeNoClose-10    	    1480	    240736 ns/op	 4547340 B/op	     997 allocs/op
