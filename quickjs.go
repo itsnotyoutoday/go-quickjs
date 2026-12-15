@@ -785,11 +785,11 @@ func (r *Runtime) evalInternal(name, src string) (result Value, err error) {
 		return Value{}, ErrClosed
 	}
 	defer r.guard(&err)
-	fn, err := compileScript(src, name, 0, 0, false, r.nodeQuirks, false)
+	fn, shared, err := cachedScript(src, name, r.nodeQuirks, false)
 	if err != nil {
 		return Value{}, err
 	}
-	return r.runIn(context.Background(), nil, fn)
+	return r.runCode(context.Background(), nil, fn, shared)
 }
 
 func init() {
@@ -808,11 +808,11 @@ func (r *Runtime) evalIn(ctx context.Context, re *vm.Realm, name, src string) (r
 		return Value{}, ErrClosed
 	}
 	defer r.guard(&err)
-	fn, err := r.compile(src, name)
+	fn, shared, err := cachedScript(src, name, r.nodeQuirks, r.debug)
 	if err != nil {
 		return Value{}, err
 	}
-	return r.runIn(ctx, re, fn)
+	return r.runCode(ctx, re, fn, shared)
 }
 
 // runIn runs compiled code in a realm, or in the runtime's own when re is
@@ -1207,34 +1207,11 @@ func (r *Runtime) compileAndRegisterModule(specifier, source string) (*vm.Module
 		// A loader closed the runtime as it was asked for a module.
 		return nil, ErrClosed
 	}
-	prog, err := parser.Parse(source, parser.Options{Module: true, NodeQuirks: r.nodeQuirks})
+	mc, err := compiledModule(specifier, specifier, source, r.nodeQuirks, r.debug)
 	if err != nil {
-		return nil, newSyntaxError(err, specifier, 0, 0)
+		return nil, err
 	}
-	fn, info, err := compiler.CompileModule(prog, compiler.Options{
-		Source: specifier, Text: source, NodeQuirks: r.nodeQuirks, Debug: r.debug,
-	})
-	if err != nil {
-		return nil, newSyntaxError(err, specifier, 0, 0)
-	}
-	reqs := make([]vm.ModuleImportRequest, len(info.Imports))
-	for i, imp := range info.Imports {
-		reqs[i] = vm.ModuleImportRequest{
-			Specifier: imp.Specifier,
-			Local:     imp.Local,
-			Imported:  imp.Imported,
-			Namespace: imp.Namespace,
-			IsDefault: imp.IsDefault,
-		}
-	}
-	return r.rt.LoadModule(specifier, vm.ModuleShape{
-		Body:        fn,
-		Init:        info.Init,
-		Imports:     reqs,
-		Exports:     info.Exports,
-		StarExports: info.StarExports,
-		Requests:    info.Requests,
-	})
+	return r.rt.LoadModule(specifier, mc.shape)
 }
 
 // EvalModule compiles and runs source as an ECMAScript module.

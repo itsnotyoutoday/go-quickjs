@@ -123,6 +123,10 @@ type atomEntry struct {
 // thousand of them -- so the first to finish publishes them as a base the
 // later ones share: theirs are the atoms from the base's end up.
 type atomTable struct {
+	// hostCompSym is the runtime's own key for the host's module compiler: a
+	// symbol caches its atom in the one table it was first interned in, so a
+	// process-wide one would have several runtimes race to write it.
+	hostCompSym *Symbol
 	// base is the shared names, read and never written, or nil.
 	base *atomBase
 	// entries are the table's own atoms, from the base's end up.

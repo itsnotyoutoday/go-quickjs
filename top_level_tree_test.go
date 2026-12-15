@@ -57,6 +57,7 @@ func TestTopLevelTrees(t *testing.T) {
 		var out []string
 		var built []int64
 		for _, s := range scripts {
+			quickjs.ResetModuleCache()
 			before := vm.RegsBuilt()
 			v, err := rt.Eval(s.src)
 			built = append(built, vm.RegsBuilt()-before)
@@ -128,6 +129,7 @@ func TestTopLevelModuleTrees(t *testing.T) {
 			}
 			return src, name, nil
 		})
+		quickjs.ResetModuleCache()
 		before := vm.RegsBuilt()
 		ns, err := rt.EvalModule("/app/main.mjs", `
 			import { n, bump } from "./a.mjs";

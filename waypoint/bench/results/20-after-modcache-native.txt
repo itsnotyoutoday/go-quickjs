@@ -1,0 +1,11 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/go-quickjs/go-quickjs/waypoint/bench
+cpu: Apple M4
+BenchmarkLoadPackage-10    	     580	    529812 ns/op	 1593765 B/op	   15298 allocs/op
+BenchmarkLoadPackage-10    	     686	    536194 ns/op	 1598366 B/op	   15260 allocs/op
+BenchmarkLoadPackage-10    	     646	    543155 ns/op	 1579868 B/op	   15258 allocs/op
+BenchmarkLoadPackage-10    	     664	    540837 ns/op	 1579875 B/op	   15258 allocs/op
+BenchmarkLoadPackage-10    	     650	    554583 ns/op	 1585827 B/op	   15247 allocs/op
+PASS
+ok  	github.com/go-quickjs/go-quickjs/waypoint/bench	2.249s

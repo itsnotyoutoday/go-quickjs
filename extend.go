@@ -7,8 +7,6 @@ import (
 	"reflect"
 	"sort"
 
-	"github.com/go-quickjs/go-quickjs/internal/compiler"
-	"github.com/go-quickjs/go-quickjs/internal/parser"
 	"github.com/go-quickjs/go-quickjs/internal/vm"
 )
 
@@ -187,16 +185,10 @@ func (r *Runtime) CheckSyntax(src string) error {
 // CheckModuleSyntax is CheckSyntax for module source, where import and export
 // are allowed and the code is strict whether it says so or not.
 func (r *Runtime) CheckModuleSyntax(src string) error {
-	prog, err := parser.Parse(src, parser.Options{Module: true, NodeQuirks: r.nodeQuirks})
-	if err != nil {
-		return newSyntaxError(err, "", 0, 0)
-	}
-	if _, _, err := compiler.CompileModule(prog, compiler.Options{
-		Source: "<check>", Text: src, NodeQuirks: r.nodeQuirks,
-	}); err != nil {
-		return newSyntaxError(err, "", 0, 0)
-	}
-	return nil
+	// The result is kept under the name "<check>", so that checking the same
+	// source again, in any runtime, costs a lookup.
+	_, err := compiledModule("<check>", "", src, r.nodeQuirks, false)
+	return err
 }
 
 // NewObject returns a new empty object.

@@ -26,6 +26,7 @@ func TestImportInTrees(t *testing.T) {
 			}
 			return `export const name = "` + specifier + `";`, "/app/" + specifier, nil
 		})
+		quickjs.ResetModuleCache()
 		before := vm.RegsBuilt()
 		ns, err := rt.EvalModule("/app/main.mjs", `
 			function load(n) {

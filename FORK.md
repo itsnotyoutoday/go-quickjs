@@ -73,3 +73,15 @@ wasm (3 runs): NewRuntime 1.17 ms, handler call 1.9 us, host calls 306 -> 69 ms,
 Tried, not adopted: a stack array for `Value.Call` args (the slice escapes through `Runtime.Call`, so no gain).
 Not done: sharing shapes/functions between runtimes (atoms and shape trees are per-runtime; needs a global atom table first), lazy Intl/Temporal/Date.
 Timings on a machine at load average 8-11 are noisy: trust allocation counts and minimums.
+
+## Stage 2: package load (branch `waypoint-load`)
+
+| change | measured (native medians of 5; machine shared, noise +-20%) |
+|---|---|
+| `modcache.go`: process-wide cache of compiled modules (key name+source+quirks), `PrecompileModule`, `CheckModuleSyntax` reuses it; per-runtime host-compiler symbol (fixes a data race between runtimes loading modules concurrently) | `BenchmarkLoadPackage` 5.06 ms, 5.07 MB, 36.8k allocs -> 0.93 ms, 1.87 MB, 16.8k; core `BenchmarkLoadLCARS` 9.8 ms, 8.4 MB, 49.4k -> 7.3 ms, 4.2 MB, 27.9k |
+| long scripts (>= 512 B) evaluated by `Eval`/`EvalFile` share compiled code the same way (the host prelude) | `BenchmarkLoadPackage` 0.54 ms, 1.59 MB, 15.3k allocs; core `BenchmarkLoadLCARS` 2.4 ms, 3.2 MB, 23.4k allocs (-76% time, -62% bytes, -53% allocs); wasm `LoadPackage` 36-50 ms -> 3.7 ms |
+
+A cold load (first time a source is seen) is unchanged: the cache removes parse+compile for every later load in the process.
+The cache is bounded (256 entries, 64 MiB of source); `BenchmarkLoadModuleOnly` uses a new module name per iteration, so it measures cold compiles.
+Core adapter: `Compile` calls `CheckModuleSyntax(src)` and `RunModule` compiles again under another name, so the first load of a package compiles twice. Suggested: call `rt.PrecompileModule(name, src)` in `Compile` (same name that `RunModule` uses) so the second compile is a cache hit.
+Tests: `modcache_test.go` (two runtimes concurrently under `-race`, name and error behaviour); `quickjs.ResetModuleCache` (test-only) keeps the tree-count tests honest.
