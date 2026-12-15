@@ -312,6 +312,9 @@ func wrapGoFunc(rt *vm.Runtime, fv reflect.Value) (vm.Value, error) {
 		if f, ok := fv.Interface().(func(...any) (any, error)); ok {
 			return rt.NewFunction("", 0, wrapAnyFunc(f)), nil
 		}
+		if arity, native := wrapTypedFunc(fv.Interface()); native != nil {
+			return rt.NewFunction("", arity, native), nil
+		}
 	}
 	t := fv.Type()
 
@@ -430,6 +433,224 @@ func wrapAnyFunc(f func(...any) (any, error)) func(*vm.Runtime, vm.Value, []vm.V
 		}
 		return encodeValue(callRT, r)
 	}
+}
+
+// hostArgString is argument i as the reflective path converts it to a string
+// parameter: a missing one is undefined.
+func hostArgString(rt *vm.Runtime, args []vm.Value, i int) (string, error) {
+	av := vm.Undefined
+	if i < len(args) {
+		av = args[i]
+	}
+	s, err := rt.ToString(av)
+	if err != nil {
+		return "", rt.ThrowTypeError("argument %d: %s", i+1, err.Error())
+	}
+	return s.Go(), nil
+}
+
+// hostArgNumber is argument i as a number, for an int or float64 parameter.
+func hostArgNumber(rt *vm.Runtime, args []vm.Value, i int, integer bool) (float64, error) {
+	av := vm.Undefined
+	if i < len(args) {
+		av = args[i]
+	}
+	n, err := rt.ToNumber(av)
+	if err == nil && integer {
+		if math.IsNaN(n) || math.IsInf(n, 0) {
+			err = fmt.Errorf("cannot convert %v to int", n)
+		} else if int64(n) != int64(int(n)) {
+			err = fmt.Errorf("%v overflows int", n)
+		}
+	}
+	if err != nil {
+		return 0, rt.ThrowTypeError("argument %d: %s", i+1, err.Error())
+	}
+	return n, nil
+}
+
+// hostDone is what follows a call of a host function: a runtime the function
+// closed ends the script, and an error it returned is thrown.
+func hostDone(rt *vm.Runtime, err error) error {
+	if host, _ := rt.Host.(*Runtime); host != nil && host.closed {
+		return ErrClosed
+	}
+	if err != nil {
+		return throwGoError(rt, err)
+	}
+	return nil
+}
+
+type hostNative = func(*vm.Runtime, vm.Value, []vm.Value) (vm.Value, error)
+
+// wrapTypedFunc is the native for the plain shapes a host registers most --
+// strings, ints and floats in, a string, number, bool or any out -- which
+// skip reflection, with the conversions of the reflective path. It returns
+// a nil native for any other shape.
+func wrapTypedFunc(f any) (int, hostNative) {
+	str := func(v string) vm.Value { return vm.Str(vm.NewString(v)) }
+	switch f := f.(type) {
+	case func(string) string:
+		return 1, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			a, err := hostArgString(rt, args, 0)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			r := f(a)
+			if err := hostDone(rt, nil); err != nil {
+				return vm.Undefined, err
+			}
+			return str(r), nil
+		}
+	case func(string) (string, error):
+		return 1, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			a, err := hostArgString(rt, args, 0)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			r, ferr := f(a)
+			if err := hostDone(rt, ferr); err != nil {
+				return vm.Undefined, err
+			}
+			return str(r), nil
+		}
+	case func(string):
+		return 1, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			a, err := hostArgString(rt, args, 0)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			f(a)
+			return vm.Undefined, hostDone(rt, nil)
+		}
+	case func(string) bool:
+		return 1, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			a, err := hostArgString(rt, args, 0)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			r := f(a)
+			if err := hostDone(rt, nil); err != nil {
+				return vm.Undefined, err
+			}
+			return vm.Bool(r), nil
+		}
+	case func(string, string) string:
+		return 2, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			a, err := hostArgString(rt, args, 0)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			b, err := hostArgString(rt, args, 1)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			r := f(a, b)
+			if err := hostDone(rt, nil); err != nil {
+				return vm.Undefined, err
+			}
+			return str(r), nil
+		}
+	case func(string, string) (string, error):
+		return 2, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			a, err := hostArgString(rt, args, 0)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			b, err := hostArgString(rt, args, 1)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			r, ferr := f(a, b)
+			if err := hostDone(rt, ferr); err != nil {
+				return vm.Undefined, err
+			}
+			return str(r), nil
+		}
+	case func(int) int:
+		return 1, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			n, err := hostArgNumber(rt, args, 0, true)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			r := f(int(n))
+			if err := hostDone(rt, nil); err != nil {
+				return vm.Undefined, err
+			}
+			return vm.Float(float64(r)), nil
+		}
+	case func(float64) float64:
+		return 1, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			n, err := hostArgNumber(rt, args, 0, false)
+			if err != nil {
+				return vm.Undefined, err
+			}
+			r := f(n)
+			if err := hostDone(rt, nil); err != nil {
+				return vm.Undefined, err
+			}
+			return vm.Float(r), nil
+		}
+	case func() string:
+		return 0, func(rt *vm.Runtime, _ vm.Value, _ []vm.Value) (vm.Value, error) {
+			r := f()
+			if err := hostDone(rt, nil); err != nil {
+				return vm.Undefined, err
+			}
+			return str(r), nil
+		}
+	case func() any:
+		return 0, func(rt *vm.Runtime, _ vm.Value, _ []vm.Value) (vm.Value, error) {
+			r := f()
+			if err := hostDone(rt, nil); err != nil {
+				return vm.Undefined, err
+			}
+			return encodeValue(rt, r)
+		}
+	case func() (any, error):
+		return 0, func(rt *vm.Runtime, _ vm.Value, _ []vm.Value) (vm.Value, error) {
+			r, ferr := f()
+			if err := hostDone(rt, ferr); err != nil {
+				return vm.Undefined, err
+			}
+			return encodeValue(rt, r)
+		}
+	case func():
+		return 0, func(rt *vm.Runtime, _ vm.Value, _ []vm.Value) (vm.Value, error) {
+			f()
+			return vm.Undefined, hostDone(rt, nil)
+		}
+	case func(...string) string:
+		return 0, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			in := make([]string, len(args))
+			for i := range args {
+				a, err := hostArgString(rt, args, i)
+				if err != nil {
+					return vm.Undefined, err
+				}
+				in[i] = a
+			}
+			r := f(in...)
+			if err := hostDone(rt, nil); err != nil {
+				return vm.Undefined, err
+			}
+			return str(r), nil
+		}
+	case func(...string):
+		return 0, func(rt *vm.Runtime, _ vm.Value, args []vm.Value) (vm.Value, error) {
+			in := make([]string, len(args))
+			for i := range args {
+				a, err := hostArgString(rt, args, i)
+				if err != nil {
+					return vm.Undefined, err
+				}
+				in[i] = a
+			}
+			f(in...)
+			return vm.Undefined, hostDone(rt, nil)
+		}
+	}
+	return 0, nil
 }
 
 // ---------------------------------------------------------------------------
