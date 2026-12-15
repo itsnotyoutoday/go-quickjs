@@ -27,7 +27,15 @@ func (r *Runtime) prepareIn(fn *bytecode.Function, env *Object) *closure {
 	if r.debug != nil && fn.TopLevel && fn.Debug != nil {
 		r.debugLoad(fn)
 	}
-	cl := &closure{fn: fn, realm: r.Realm, closureCode: &closureCode{env: env}}
+	// The closure and the code it shares are one allocation: a template is
+	// made once per function of every module loaded.
+	pair := &struct {
+		cl closure
+		cc closureCode
+	}{}
+	pair.cc.env = env
+	pair.cl.fn, pair.cl.realm, pair.cl.closureCode = fn, r.Realm, &pair.cc
+	cl := &pair.cl
 
 	cl.names = make([]Atom, len(fn.Names))
 	for i, n := range fn.Names {
