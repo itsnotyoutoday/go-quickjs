@@ -131,11 +131,21 @@ func cachedScript(src, name string, nodeQuirks, debug bool) (fn *bytecodeFunc, s
 	if mc != nil {
 		return mc.fn, true, nil
 	}
+	st := currentCodeStore()
+	if st != nil {
+		if fn = storeLoadScript(st, name, src, nodeQuirks); fn != nil {
+			return storeModuleCode(key, &moduleCode{fn: fn}).fn, true, nil
+		}
+	}
 	fn, err = compileScript(src, name, 0, 0, false, nodeQuirks, false)
 	if err != nil {
 		return nil, false, err
 	}
-	return storeModuleCode(key, &moduleCode{fn: fn}).fn, true, nil
+	mc = storeModuleCode(key, &moduleCode{fn: fn})
+	if st != nil {
+		storeSaveScript(st, name, src, nodeQuirks, mc.fn)
+	}
+	return mc.fn, true, nil
 }
 
 func moduleShape(fn *bytecode.Function, info compiler.ModuleInfo) vm.ModuleShape {

@@ -44,7 +44,11 @@ func (cm *CompiledModule) Bytes() []byte { return cm.data }
 // Name is the module name the code was compiled under.
 func (cm *CompiledModule) Name() string { return cm.name }
 
-func moduleOpts(name string, quirks bool) uint64 {
+func moduleOpts(name string, quirks bool) uint64 { return unitOpts(name, quirks, "module") }
+
+func scriptOpts(name string, quirks bool) uint64 { return unitOpts(name, quirks, "script") }
+
+func unitOpts(name string, quirks bool, kind string) uint64 {
 	h := fnv.New64a()
 	h.Write([]byte(name))
 	if quirks {
@@ -52,7 +56,7 @@ func moduleOpts(name string, quirks bool) uint64 {
 	} else {
 		h.Write([]byte{0, 0})
 	}
-	h.Write([]byte("module"))
+	h.Write([]byte(kind))
 	return h.Sum64()
 }
 
@@ -162,6 +166,117 @@ func CodeStoreKey(specifier, source string, nodeQuirks bool) string {
 	h.Write(fp[:])
 	h.Write([]byte(source))
 	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// ScriptCodeStoreKey is the key a script is stored under, as CodeStoreKey is
+// a module's: the script kind is part of the hash, so a script and a module
+// of the same name and text never meet.
+func ScriptCodeStoreKey(name, source string, nodeQuirks bool) string {
+	h := sha256.New()
+	var fp [8]byte
+	binary.LittleEndian.PutUint64(fp[:], bytecode.Fingerprint())
+	h.Write(fp[:])
+	binary.LittleEndian.PutUint64(fp[:], scriptOpts(name, nodeQuirks))
+	h.Write(fp[:])
+	h.Write([]byte(source))
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// CompiledScript is the serialized compiled form of one script, as Eval and
+// EvalFile run it (a long script: see scriptCacheMin).
+type CompiledScript struct {
+	name   string
+	quirks bool
+	data   []byte
+}
+
+// Bytes is the file form, to be saved and given back to ParseCompiledScript.
+func (cs *CompiledScript) Bytes() []byte { return cs.data }
+
+// Name is the script name the code was compiled under.
+func (cs *CompiledScript) Name() string { return cs.name }
+
+// CompileScriptBytes compiles script source under name and serializes the
+// result. Source that does not parse is a *SyntaxError. Code that cannot be
+// serialized is an error wrapping ErrCompiledModule.
+func CompileScriptBytes(name, source string, nodeQuirks bool) (*CompiledScript, error) {
+	fn, err := compileScript(source, name, 0, 0, false, nodeQuirks, false)
+	if err != nil {
+		return nil, err
+	}
+	data, err := encodeScript(name, source, nodeQuirks, fn)
+	if err != nil {
+		return nil, err
+	}
+	return &CompiledScript{name: name, quirks: nodeQuirks, data: data}, nil
+}
+
+// ParseCompiledScript accepts data as the compiled form of source under name,
+// checking the header and checksum.
+func ParseCompiledScript(name, source string, nodeQuirks bool, data []byte) (*CompiledScript, error) {
+	if err := bytecode.CheckHeader(data, source, scriptOpts(name, nodeQuirks)); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCompiledModule, err)
+	}
+	return &CompiledScript{name: name, quirks: nodeQuirks, data: data}, nil
+}
+
+// Prepare decodes cs against source and puts it in the in-memory script
+// cache, so that a later Eval or EvalFile of the name and source in any
+// runtime (with the same node quirks) skips parsing and compiling. Scripts
+// shorter than the cache's minimum are not cached: Eval compiles them.
+func (cs *CompiledScript) Prepare(source string) error {
+	fn, err := decodeScript(cs.name, source, cs.quirks, false, cs.data)
+	if err != nil {
+		return err
+	}
+	if len(source) >= scriptCacheMin {
+		storeModuleCode(moduleCodeKey{cs.name, source, cs.quirks, true}, &moduleCode{fn: fn})
+	}
+	return nil
+}
+
+// Verify decodes cs completely against source and discards the result.
+func (cs *CompiledScript) Verify(source string) error {
+	_, err := decodeScript(cs.name, source, cs.quirks, true, cs.data)
+	return err
+}
+
+func encodeScript(name, source string, quirks bool, fn *bytecode.Function) ([]byte, error) {
+	data, err := bytecode.EncodeUnit([]*bytecode.Function{fn}, nil, source, scriptOpts(name, quirks))
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCompiledModule, err)
+	}
+	return data, nil
+}
+
+func decodeScript(name, source string, quirks, eager bool, data []byte) (*bytecode.Function, error) {
+	roots, meta, err := bytecode.DecodeUnit(data, source, scriptOpts(name, quirks), eager)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCompiledModule, err)
+	}
+	if len(roots) != 1 || len(meta) != 0 || roots[0] == nil {
+		return nil, fmt.Errorf("%w: script shape", ErrCompiledModule)
+	}
+	return roots[0], nil
+}
+
+// storeLoadScript tries the persistent store for a script.
+func storeLoadScript(st CodeStore, name, source string, quirks bool) *bytecodeFunc {
+	data, ok := st.Get(ScriptCodeStoreKey(name, source, quirks))
+	if !ok {
+		return nil
+	}
+	fn, err := decodeScript(name, source, quirks, false, data)
+	if err != nil {
+		return nil
+	}
+	return fn
+}
+
+func storeSaveScript(st CodeStore, name, source string, quirks bool, fn *bytecodeFunc) {
+	if data, err := encodeScript(name, source, quirks, fn); err == nil {
+		st.Put(ScriptCodeStoreKey(name, source, quirks), data)
+	}
 }
 
 // storeLoad tries the persistent store for a module.
