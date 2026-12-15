@@ -1483,7 +1483,12 @@ func (o *Object) reserveProps(n int) {
 	if int(o.valc) >= n {
 		return
 	}
-	vals := make([]Value, int(o.valn), n)
+	var vals []Value
+	if t := o.shape.treeOrNil(); t != nil && t.building && n <= valSlabMax {
+		vals = t.cutVals(int(o.valn), n)
+	} else {
+		vals = make([]Value, int(o.valn), n)
+	}
 	copy(vals, o.vals())
 	if o.flags&objInlineProps != 0 {
 		o.shape.noteGrowth(n)
@@ -1491,6 +1496,33 @@ func (o *Object) reserveProps(n int) {
 		o.flags &^= objInlineProps
 	}
 	o.setVals(vals)
+}
+
+// valSlabMax is the largest table a realm's build cuts from the tree's slab
+// rather than allocating, and valSlabSize how many values a slab holds.
+const (
+	valSlabMax  = 64
+	valSlabSize = 1024
+)
+
+// treeOrNil is the shape's tree, nil for no shape.
+func (s *shape) treeOrNil() *shapeTree {
+	if s == nil {
+		return nil
+	}
+	return s.tree
+}
+
+// cutVals is a table of length n and room for room values, cut from the
+// slab; the room is its own (a full slice expression), so an append past it
+// moves the table out rather than into the next one's.
+func (t *shapeTree) cutVals(n, room int) []Value {
+	if len(t.valSlab) < room {
+		t.valSlab = make([]Value, valSlabSize)
+	}
+	v := t.valSlab[:n:room]
+	t.valSlab = t.valSlab[room:]
+	return v
 }
 
 // setOwnRaw installs a property, replacing any existing one, without consulting

@@ -409,6 +409,22 @@ type shapeTree struct {
 	// (newUniqueShape): they live as long as the realm, so they are made
 	// together rather than one by one.
 	slab []shape
+	// valSlab is what the property tables a realm's build reserves are cut
+	// from (reserveProps), for the same reason.
+	valSlab []Value
+	// keySlab is the same for the key tables a build grows (shapeAdded).
+	keySlab []propKey
+}
+
+// cutKeys is a key table of length n and room for room keys cut from the
+// slab, as cutVals is a property table.
+func (t *shapeTree) cutKeys(n, room int) []propKey {
+	if len(t.keySlab) < room {
+		t.keySlab = make([]propKey, valSlabSize)
+	}
+	k := t.keySlab[:n:room]
+	t.keySlab = t.keySlab[room:]
+	return k
 }
 
 const (
@@ -1119,7 +1135,12 @@ func (o *Object) shapeAdded(k propKey) {
 			// A realm's built-in grows by many properties, one after
 			// another: room for a few at once, rather than a doubling
 			// from one.
-			keys := make([]propKey, s.n, max(8, 2*int(s.n)))
+			var keys []propKey
+			if room := max(8, 2*int(s.n)); room <= valSlabMax {
+				keys = s.tree.cutKeys(int(s.n), room)
+			} else {
+				keys = make([]propKey, s.n, room)
+			}
 			copy(keys, s.keys[:s.n])
 			s.keys = keys
 		}
