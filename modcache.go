@@ -61,6 +61,12 @@ func compiledModule(name, errName, source string, quirks, debug bool) (*moduleCo
 			return mc, nil
 		}
 	}
+	st := currentCodeStore()
+	if st != nil && !debug {
+		if mc := storeLoad(st, name, source, quirks); mc != nil {
+			return storeModuleCode(key, mc), nil
+		}
+	}
 	prog, err := parser.Parse(source, parser.Options{Module: true, NodeQuirks: quirks})
 	if err != nil {
 		return nil, newSyntaxError(err, errName, 0, 0)
@@ -74,6 +80,9 @@ func compiledModule(name, errName, source string, quirks, debug bool) (*moduleCo
 	mc := &moduleCode{shape: moduleShape(fn, info)}
 	if !debug {
 		mc = storeModuleCode(key, mc)
+		if st != nil {
+			storeSave(st, name, source, quirks, mc)
+		}
 	}
 	return mc, nil
 }
