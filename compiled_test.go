@@ -86,6 +86,7 @@ func runModuleOut(t *testing.T, src string, viaCompiled bool, cm *CompiledModule
 }
 
 func TestCompiledModuleEquivalence(t *testing.T) {
+	// Serial: resets the process-wide module cache between runs.
 	for i, src := range codecModules {
 		ResetModuleCache()
 		cm, err := CompileModuleBytes("<m>", src, false)
@@ -116,6 +117,7 @@ func TestCompiledModuleEquivalence(t *testing.T) {
 }
 
 func TestCompiledModuleRejects(t *testing.T) {
+	t.Parallel()
 	src := codecModules[0]
 	cm, err := CompileModuleBytes("<m>", src, false)
 	if err != nil {
@@ -140,6 +142,7 @@ func TestCompiledModuleRejects(t *testing.T) {
 
 // every byte of a small file flipped: an error, never a panic or a hang.
 func TestCompiledModuleCorruption(t *testing.T) {
+	t.Parallel()
 	src := `export const a = 1; export function f(x) { return /a(b)/.test(x) ? "t" + x : [x, 2n]; } class C { #p = 1; get p() { return this.#p; } }`
 	cm, err := CompileModuleBytes("<m>", src, false)
 	if err != nil {
@@ -194,6 +197,7 @@ func FuzzDecodeCompiledModule(f *testing.F) {
 // the repo's own JS under testdata and test262 module files, when given,
 // are compiled, serialized, decoded and re-serialized to the same bytes.
 func TestCompiledModuleCorpus(t *testing.T) {
+	// Serial: resets the process-wide module cache between files.
 	var files []string
 	if m, _ := filepath.Glob("testdata/*.js"); m != nil {
 		files = append(files, m...)
@@ -251,6 +255,7 @@ func (s *memStore) Get(k string) ([]byte, bool) { s.gets++; b, ok := s.m[k]; ret
 func (s *memStore) Put(k string, b []byte)      { s.puts++; s.m[k] = b }
 
 func TestCodeStore(t *testing.T) {
+	// Serial: installs a process-wide code store and resets the module cache.
 	st := &memStore{m: map[string][]byte{}}
 	SetCodeStore(st)
 	defer SetCodeStore(nil)

@@ -64,6 +64,7 @@ func diffConsts(a, b []bytecode.Constant, path string, seen map[*bytecode.Functi
 }
 
 func TestCodecDiffTool(t *testing.T) {
+	// Serial: resets the process-wide module cache.
 	for i, src := range codecModules[1:3] {
 		ResetModuleCache()
 		mc, err := compiledModule("<m>", "<m>", src, false, false)
