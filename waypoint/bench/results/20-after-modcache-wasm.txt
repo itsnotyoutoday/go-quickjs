@@ -1,0 +1,8 @@
+goos: js
+goarch: wasm
+pkg: github.com/go-quickjs/go-quickjs/waypoint/bench
+BenchmarkLoadPackage 	     246	   4199417 ns/op	 1608390 B/op	   15346 allocs/op
+BenchmarkLoadPackage 	     330	   3721346 ns/op	 1575901 B/op	   15255 allocs/op
+BenchmarkLoadPackage 	     320	   3725100 ns/op	 1576037 B/op	   15258 allocs/op
+PASS
+ok  	github.com/go-quickjs/go-quickjs/waypoint/bench	3.585s
