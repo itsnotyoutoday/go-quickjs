@@ -34,11 +34,13 @@ const (
 type moduleCodeKey struct {
 	name, source string
 	quirks       bool
+	script       bool // a script's code, not a module's
 }
 
 // moduleCode is a compiled module, immutable once cached.
 type moduleCode struct {
 	shape vm.ModuleShape
+	fn    *bytecodeFunc // a script's code
 }
 
 var moduleCache struct {
@@ -50,7 +52,7 @@ var moduleCache struct {
 // compiledModule returns the compiled module for name and source, from the
 // cache or made now.
 func compiledModule(name, errName, source string, quirks, debug bool) (*moduleCode, error) {
-	key := moduleCodeKey{name, source, quirks}
+	key := moduleCodeKey{name, source, quirks, false}
 	if !debug {
 		moduleCache.RLock()
 		mc := moduleCache.m[key]
@@ -71,26 +73,60 @@ func compiledModule(name, errName, source string, quirks, debug bool) (*moduleCo
 	}
 	mc := &moduleCode{shape: moduleShape(fn, info)}
 	if !debug {
-		moduleCache.Lock()
-		if old := moduleCache.m[key]; old != nil {
-			mc = old
-		} else {
-			if moduleCache.m == nil {
-				moduleCache.m = make(map[moduleCodeKey]*moduleCode)
-			}
-			for k := range moduleCache.m {
-				if len(moduleCache.m) < moduleCacheMaxEntries && moduleCache.bytes+len(source) <= moduleCacheMaxBytes {
-					break
-				}
-				moduleCache.bytes -= len(k.source)
-				delete(moduleCache.m, k)
-			}
-			moduleCache.m[key] = mc
-			moduleCache.bytes += len(source)
-		}
-		moduleCache.Unlock()
+		mc = storeModuleCode(key, mc)
 	}
 	return mc, nil
+}
+
+// storeModuleCode keeps mc under key, or returns the entry another goroutine
+// stored first.
+func storeModuleCode(key moduleCodeKey, mc *moduleCode) *moduleCode {
+	moduleCache.Lock()
+	defer moduleCache.Unlock()
+	if old := moduleCache.m[key]; old != nil {
+		return old
+	}
+	if moduleCache.m == nil {
+		moduleCache.m = make(map[moduleCodeKey]*moduleCode)
+	}
+	for k := range moduleCache.m {
+		if len(moduleCache.m) < moduleCacheMaxEntries && moduleCache.bytes+len(key.source) <= moduleCacheMaxBytes {
+			break
+		}
+		moduleCache.bytes -= len(k.source)
+		delete(moduleCache.m, k)
+	}
+	moduleCache.m[key] = mc
+	moduleCache.bytes += len(key.source)
+	return mc
+}
+
+// scriptCacheMin is the shortest script worth keeping: what a host evaluates
+// again and again in new runtimes -- a prelude, a library -- is long, and a
+// line a player typed is not.
+const scriptCacheMin = 512
+
+// cachedScript is compileScript for a script that may be run again in other
+// runtimes: a long one's code is kept, and run as a Program's is. ok is false
+// where the script was not cached (short, or compiled for a debugger), and fn
+// then is a fresh compile to run as Eval does.
+func cachedScript(src, name string, nodeQuirks, debug bool) (fn *bytecodeFunc, shared bool, err error) {
+	if debug || len(src) < scriptCacheMin {
+		fn, err = compileScript(src, name, 0, 0, false, nodeQuirks, debug)
+		return fn, false, err
+	}
+	key := moduleCodeKey{name, src, nodeQuirks, true}
+	moduleCache.RLock()
+	mc := moduleCache.m[key]
+	moduleCache.RUnlock()
+	if mc != nil {
+		return mc.fn, true, nil
+	}
+	fn, err = compileScript(src, name, 0, 0, false, nodeQuirks, false)
+	if err != nil {
+		return nil, false, err
+	}
+	return storeModuleCode(key, &moduleCode{fn: fn}).fn, true, nil
 }
 
 func moduleShape(fn *bytecode.Function, info compiler.ModuleInfo) vm.ModuleShape {

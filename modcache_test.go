@@ -125,3 +125,36 @@ func stackHas(err error, s string) bool {
 	var e *quickjs.Error
 	return errors.As(err, &e) && strings.Contains(e.Stack(), s)
 }
+
+// A long script evaluated in many runtimes is compiled once; each runtime
+// keeps its own globals, and an error still names the script.
+func TestScriptCacheSharedAcrossRuntimes(t *testing.T) {
+	t.Parallel()
+	quickjs.ResetModuleCache()
+	src := "var counter = 0; var table = {}; function tick(n) { counter += n; table[n] = counter; return counter; }\n" +
+		strings.Repeat("// padding to pass the cache's size floor\n", 20) +
+		"function boom() { throw new RangeError('x'); }\ntick(1);\n"
+	var wg sync.WaitGroup
+	for g := 0; g < 6; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for round := 0; round < 20; round++ {
+				rt := quickjs.New()
+				if _, err := rt.EvalFile("prelude.js", src); err != nil {
+					t.Error(err)
+				}
+				v, err := rt.Eval("tick(" + fmt.Sprint(g+1) + ")")
+				if err != nil || int(v.Float()) != 1+g+1 {
+					t.Errorf("tick = %v, %v (globals shared between runtimes?)", v, err)
+				}
+				_, err = rt.Eval("boom()")
+				if !stackHas(err, "prelude.js") {
+					t.Errorf("stack lost the script's name: %v", err)
+				}
+				rt.Close()
+			}
+		}()
+	}
+	wg.Wait()
+}

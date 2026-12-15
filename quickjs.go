@@ -785,11 +785,11 @@ func (r *Runtime) evalInternal(name, src string) (result Value, err error) {
 		return Value{}, ErrClosed
 	}
 	defer r.guard(&err)
-	fn, err := compileScript(src, name, 0, 0, false, r.nodeQuirks, false)
+	fn, shared, err := cachedScript(src, name, r.nodeQuirks, false)
 	if err != nil {
 		return Value{}, err
 	}
-	return r.runIn(context.Background(), nil, fn)
+	return r.runCode(context.Background(), nil, fn, shared)
 }
 
 func init() {
@@ -808,11 +808,11 @@ func (r *Runtime) evalIn(ctx context.Context, re *vm.Realm, name, src string) (r
 		return Value{}, ErrClosed
 	}
 	defer r.guard(&err)
-	fn, err := r.compile(src, name)
+	fn, shared, err := cachedScript(src, name, r.nodeQuirks, r.debug)
 	if err != nil {
 		return Value{}, err
 	}
-	return r.runIn(ctx, re, fn)
+	return r.runCode(ctx, re, fn, shared)
 }
 
 // runIn runs compiled code in a realm, or in the runtime's own when re is

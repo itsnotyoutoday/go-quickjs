@@ -405,6 +405,7 @@ func treeRun(t *testing.T, src string) string {
 func TestTreeTierMatchesInterpreter(t *testing.T) {
 	for _, src := range treeScripts {
 		want := treeRun(t, src)
+		quickjs.ResetModuleCache()
 		before := vm.RegsBuilt()
 		got := treeRun(t, src)
 		if got != want {
@@ -1066,6 +1067,7 @@ func TestTreeTierInterrupted(t *testing.T) {
 	defer rt.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
+	quickjs.ResetModuleCache()
 	before := vm.RegsBuilt()
 	_, err := rt.EvalContext(ctx, `function spin() { var n = 0; for (;;) { n = n + 1 } } spin()`)
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) && !strings.Contains(err.Error(), "interrupt") {
@@ -1089,6 +1091,7 @@ func TestTreeTierInterruptedStructures(t *testing.T) {
 	} {
 		rt := quickjs.New()
 		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		quickjs.ResetModuleCache()
 		before := vm.RegsBuilt()
 		_, err := rt.EvalContext(ctx, src)
 		cancel()
