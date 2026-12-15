@@ -306,6 +306,13 @@ func (e *crossedError) Unwrap() error { return e.cause }
 // the runtime so the function can call back into the engine, and a final result
 // of type error becomes a thrown exception rather than a returned value.
 func wrapGoFunc(rt *vm.Runtime, fv reflect.Value) (vm.Value, error) {
+	// The shape a host most often registers, func(...any) (any, error), skips
+	// reflection: no reflect.Call, no per-argument reflect.New.
+	if fv.CanInterface() {
+		if f, ok := fv.Interface().(func(...any) (any, error)); ok {
+			return rt.NewFunction("", 0, wrapAnyFunc(f)), nil
+		}
+	}
 	t := fv.Type()
 
 	wantsRuntime := t.NumIn() > 0 && t.In(0) == reflect.TypeOf((*Runtime)(nil))
@@ -399,6 +406,30 @@ func wrapGoFunc(rt *vm.Runtime, fv reflect.Value) (vm.Value, error) {
 	}
 
 	return rt.NewFunction(name, arity, native), nil
+}
+
+// wrapAnyFunc is wrapGoFunc's native for func(...any) (any, error): the same
+// conversions as the reflective path (naturalAt per argument, encodeValue on the
+// result, a returned error thrown), without reflect.
+func wrapAnyFunc(f func(...any) (any, error)) func(*vm.Runtime, vm.Value, []vm.Value) (vm.Value, error) {
+	return func(callRT *vm.Runtime, this vm.Value, args []vm.Value) (vm.Value, error) {
+		in := make([]any, len(args))
+		for i, a := range args {
+			n, err := naturalAt(callRT, a, 0)
+			if err != nil {
+				return vm.Undefined, callRT.ThrowTypeError("argument %d: %s", i+1, err.Error())
+			}
+			in[i] = n
+		}
+		r, err := f(in...)
+		if host, _ := callRT.Host.(*Runtime); host != nil && host.closed {
+			return vm.Undefined, ErrClosed
+		}
+		if err != nil {
+			return vm.Undefined, throwGoError(callRT, err)
+		}
+		return encodeValue(callRT, r)
+	}
 }
 
 // ---------------------------------------------------------------------------

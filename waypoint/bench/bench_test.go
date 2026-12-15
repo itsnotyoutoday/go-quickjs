@@ -46,7 +46,7 @@ export function handler%[1]d(line, ctx = {}) {
 }
 class Widget%[1]d { #v = %[1]d; constructor(n) { this.n = n; }
   get value() { return this.#v + this.n; }
-  render() { return ` + "`<w%[1]d ${this.n}>${this.value}</w%[1]d>`" + `; } }
+  render() { return `+"`<w%[1]d ${this.n}>${this.value}</w%[1]d>`"+`; } }
 export const make%[1]d = (n) => new Widget%[1]d(n);
 `, i)
 	}
