@@ -169,3 +169,47 @@ Not done, and why:
 - Lazy Date, DataView, TypedArray tables: not attempted (they are intrinsics many internal paths read directly: `proto.date`, serialize,
   `registerIntrinsics`); each saves 120-145 allocs but needs an `ensure` at every internal reader.
 - A process-wide atom table already exists as a published base (`atoms.publish`); a shared immutable builtin-shape snapshot was not attempted.
+
+## Stage 4c (branch `waypoint-interp`): interpreter, regexp, string and JSON hot paths
+
+Result: profiled first; no change cleared the bar (more than 3% on a target workload beyond noise, behaviour identical), so no
+code changed. The hot paths were already tuned to the point where what is left is GC and the dispatch loop itself.
+
+Medians of 3 (native, arm64) and 2 (wasm under node), `waypoint/bench` suite cases:
+
+| case | native | wasm | native allocs/op |
+|---|---|---|---|
+| HandlerCall (Go to JS) | 139 ns | 1.2 us | 3 |
+| TriggerFire | 335 ns | 3.2 us | 8 |
+| triggers (41 patterns x 20,000 lines) | 10.9 ms | 217 ms | 40.1k |
+| regex | 1.98 ms | 13.1 ms | 153 |
+| handlers (20,000) | 2.49 ms | 22.9 ms | 60k |
+| strings | 13.3 ms | 110 ms | 200k |
+| json2000 | 1.10 ms | 8.4 ms | 17.2k |
+| json | 24.5 ms | not run | 131k |
+
+Profiling: native with `-cpuprofile` / `-memprofile`; wasm with `NODE_OPTIONS="--cpu-prof --cpu-prof-dir=<dir>"` on
+`go_js_wasm_exec ./bench.wasm -test.bench ...` (Go function names survive in the wasm name section; sum self time per function
+from the `.cpuprofile` JSON). Ranked hotspots:
+
+1. wasm `triggers`: `vm.(*Runtime).runReg` 13.5%, `regIterNext` 10.9%, `regexpLeaf.matchOf` 10.6%, `regNative` 9.5%,
+   `regexpLeaf.check` 8.3%, `regexpLeaf.match` 7.7%, `rhCallW` 6.7%, `rhGetMethodW` 5.4%, `execIsBuiltin` 3.4%,
+   `regexp.MissesASCII` 2.7%, `propsIntact` 2.4%. About 260 ns per `p.test(line)` iteration; the regexp match itself (prefilter
+   `MissesASCII`) is under 5%: the cost is dispatch and the call/check chain around it. Native runs the same loop in the
+   arm64 assembly handlers (`regNativeHandlers`, 70% flat), 13 ns per iteration.
+2. wasm `strings`, `json2000`, `handlers`: Go GC (`typePointers.next`, `scanObject`, `tryDeferToSpanScan`) 25-40%; then
+   `runReg` 7-14%, `joinShort` 3%, `jsonEncoder.writeLayout` 4%, `jsonParser.parseObject` 3%. Native: `runtime.madvise` and
+   scheduler waits dominate the strings and JSON profiles (GC background work), the engine's own share is `writeLayout`,
+   `parseObject`, `stringSplit`, `joinShort`.
+3. Allocation volume (alloc_space): strings: `strings.Builder.WriteString` 27%, `stringSplit` 23%, `newStringBytes` 20%,
+   `growElems` 14%, `String.Substring` 12%; handlers: `newStringBytes` 41%, `newLiteralPair` 33%, `Substring` 25%; json:
+   `MakeNoZero` 27%, `newArrayStorage` 22%, `newShapedLiteral` 14%, `jsonParser.newString` 9%. Each is one allocation per
+   produced value (string header with inline bytes, literal with inline slots): no redundant allocation was found.
+4. wasm `regex` (global match and replace over a 28 KB subject): `matcherASCII.run` 36%, `skipUnitsASCII` 24%.
+
+Tried and dropped: a 128-entry byte table in `firstUnits` for `skipUnitsASCII`'s generic loop (one byte load instead of the bit
+test): no change on wasm `regex` in 4 interleaved pairs (12.6/13.0, 18.2/19.3, 19.1/17.2, 17.5/17.2 ms), reverted.
+
+Not done, and why: dropping the second validation of `regexpLeaf.matchOf` after `check` passed in `regNative` (about 10 loads
+of a 260 ns wasm iteration, under the 3% bar and not measurable on a shared machine); tuning GC (`GOGC`, a host choice, not
+the engine's).
