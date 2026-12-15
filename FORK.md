@@ -85,3 +85,28 @@ A cold load (first time a source is seen) is unchanged: the cache removes parse+
 The cache is bounded (256 entries, 64 MiB of source); `BenchmarkLoadModuleOnly` uses a new module name per iteration, so it measures cold compiles.
 Core adapter: `Compile` calls `CheckModuleSyntax(src)` and `RunModule` compiles again under another name, so the first load of a package compiles twice. Suggested: call `rt.PrecompileModule(name, src)` in `Compile` (same name that `RunModule` uses) so the second compile is a cache hit.
 Tests: `modcache_test.go` (two runtimes concurrently under `-race`, name and error behaviour); `quickjs.ResetModuleCache` (test-only) keeps the tree-count tests honest.
+
+## Stage 3b (branch `waypoint-pool`): cold package load, allocation volume
+
+Cold = first time a (name, source) pair is seen in a process (`BenchmarkLoadModuleOnly` uses a new module name per
+iteration). Fixed-iteration runs (`-benchtime 400x`), base and new binaries interleaved, 5 runs each, machine shared.
+
+| change | measured (native) |
+|---|---|
+| ASCII fast path for the namespace name sort (`namespaceNames` built two `*String` per comparison), lazy `Record.Funcs` map, presized module declaration maps | LoadModuleOnly allocs 32.4k -> 26.4k (-19%), B/op 4.01 -> 3.67 MB (-8.5%), median 2.87 -> 2.67 ms (min 2.62 -> 2.55) |
+| closure template and its shared code in one allocation (`prepareIn`) | allocs 26.4k -> 25.5k; time within noise |
+| cold LoadLCARS (core mode, fresh process, 1 iteration, 6 runs) | allocs 22.65k -> 21.70k (-4%), B/op 3.28 MB unchanged (one-time stack 4 MB and runtime creation dominate), 2.7 -> 2.7 ms median (noise +-20%) |
+| js/wasm LoadModuleOnly (3 runs, very noisy) | allocs 33.1k -> 26.2k, B/op 4.17 -> 3.83 MB, median 34.5 -> 25.1 ms (noise +-40%) |
+
+Findings that bound what is left:
+- The parser already builds its AST in geometric slabs, the compiler already pools its scratch state, so "pool the slabs" has
+  little left to give. The AST and each function's `regcomp.Record` are kept alive on purpose: register code is compiled at the
+  function's first call (`regcomp.Later(fn, compiled, rec)`), so they cannot be reused or released after the load. `Record` is 208
+  bytes plus 24 bytes per identifier occurrence (`slots`), about 9% of cold-load bytes; shrinking it needs a redesign of `identSlot`.
+- `bytecode.Function` (7-8% of bytes) and the per-runtime templates (`prepareIn`, `newPropCaches`, `newScriptFuncObject`) are retained
+  structures; the first is off limits to this stage, the second could allocate `ic` lazily at a template's first call (touches the
+  interpreter's hot path, not done).
+- Lazy function parsing was not attempted: a closure's upvalue capture and the register `Record` need the body's identifier
+  resolution, so skipping a body means a preparse that tracks free variables and every early error (V8's preparser is thousands of
+  lines); with the one-hour limit it was judged not safe to promise identical syntax errors, so every function stays eager.
+- GC mark and heap growth (madvise) are about 50% of cold-load CPU on background threads and follow bytes allocated and retained.
